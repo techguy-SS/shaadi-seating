@@ -2,9 +2,41 @@
 
 A wedding seating web app. Guests look up their table by typing their name, and hosts manage the seating plan from a password-protected admin panel.
 
-Built with React, TypeScript and Vite, with AWS (Cognito, API Gateway, Lambda, SNS) as the backend.
+Built for **Winter Hacks 2026** (problem: *Shaadi Seating Solver*): seat 400 guests at a winter wedding, keep grandparents away from the draught, leave space for wheelchairs, keep two uncles at separate tables, and handle last-minute RSVPs.
+
+Built with React, TypeScript and Vite on AWS: **Amplify** (hosting), **Cognito** (host login), **API Gateway**, **Lambda**, **DynamoDB** and **SNS**.
 
 **Live demo:** https://main.deknmyyod0suu.amplifyapp.com/
+
+## How it runs on AWS
+
+```
+Guest / Host browser (React app on AWS Amplify)
+        |
+        |  Host requests carry a Cognito ID token
+        v
+API Gateway (HTTP API, JWT authorizer = Cognito)
+   GET  /seat    public: a guest looks up their own seat (no phone numbers returned)
+   GET  /plan    host only: load the saved plan
+   PUT  /plan    host only: save the plan
+   POST /notify  host only: send seat details by SMS
+        |
+        v
+Lambda (seatingApi)  --->  DynamoDB (the seating plan)
+        |
+        +-------------->  SNS (SMS to each family's head)
+```
+
+| Service | What it does here |
+| --- | --- |
+| AWS Amplify | Hosts the website and redeploys on every push to GitHub |
+| Amazon Cognito | Host sign-in. Self sign-up is off, so only an account created by the owner can log in |
+| Amazon API Gateway | Public guest lookup, and host-only routes protected by a Cognito JWT authorizer |
+| AWS Lambda | The backend: saves and loads the plan, serves guest lookups, sends notifications |
+| Amazon DynamoDB | Stores the seating plan, so a guest on any phone sees the same answer |
+| Amazon SNS | Sends each family their table and seat numbers by SMS |
+
+The Lambda source is in [`backend/seatingApi.mjs`](backend/seatingApi.mjs).
 
 ## Features
 
@@ -59,7 +91,7 @@ The upload reports any problem rows (missing names, duplicates, bad phone number
 
 - React 19 + TypeScript
 - Vite
-- AWS Amplify (Cognito authentication)
+- AWS Amplify, Cognito, API Gateway, Lambda, DynamoDB, SNS
 - Oxlint
 
 ## Getting started
@@ -131,3 +163,16 @@ src/
   theme.ts         Styles
   ornaments.tsx    Decorative SVG elements
 ```
+
+## Known limitations
+
+- The seating algorithm runs in the browser. Lambda stores the plan, serves guest lookups and sends the messages, but it does not allocate seats.
+- There is one saved plan and one host account. If two hosts edit at once, the last save wins.
+- SMS delivery to Indian numbers depends on the AWS SNS sandbox and carrier rules (sender-ID registration is needed for reliable delivery), so a test message may not always arrive.
+- Seat numbers at a table can shift when a family shrinks or cancels, so affected families may need a new message.
+- The Lambda runs under a broad execution role for the hackathon. A production version would use a narrow role limited to the one table and SNS publishing.
+- All guest data in the demo is fake.
+
+## AI tools used
+
+Claude (Anthropic) was used as an AI coding assistant for parts of the code, the visual design and debugging. I reviewed, tested and deployed the result myself.
